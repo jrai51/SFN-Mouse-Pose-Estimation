@@ -1,47 +1,37 @@
-# Instructions for usage. 
+# Markerless mouse pose estimation with SLEAP
 
-This repository contains a trained SLEAP model for mice pose estimation. The repository includes a Dockerfile to create an image to allow you to easily run inferencing in a container.    
+At the University of Toronto’s Okamoto Lab, I trained and applied a single-instance SLEAP model to track body landmarks in mouse videos. I exported the predicted coordinates for behavioural analysis. This work contributed to a poster at the Society for Neuroscience’s Neuroscience 2024 meeting (PSTR430.08).
 
-Directory `single_instance_n284` contains the trained model files. `predictions` is the directory containing the .slp SLEAP dataset files, and also converted datasets. The directory `trial_vids` contains the mice videos from behavioural trials.  
+## Example output
 
+[Original video (MP4)](trial_vids/mouse_trial2.mp4) · [Annotated video (AVI)](output_vids/trial_2_pose_output.h5.avi) · [SLEAP predictions](predictions/trial_2_poses.slp) · [Analysis data (HDF5)](predictions/trial_2_pose_output.h5)
 
-## If SLEAP is installed on host computer: 
-Commands in order:
+Download the annotated video to inspect how the predicted landmarks follow the mouse across frames. The HDF5 file contains the corresponding numerical output.
 
-1. `mamba activate sleap`
+## Model and training records
 
-2. `sleap-track -m "single_instance_n284" -o 'predictions/outfile_name.slp' 'trial_vids/infile_name.mp4' `
+The [model directory](single_instance_n284/) includes the [trained weights](single_instance_n284/best_model.h5), [training configuration](single_instance_n284/training_config.json), [training log](single_instance_n284/training_log.csv) and [validation metrics](single_instance_n284/metrics.val.npz).
 
-3. `sleap-convert 'predictions/outfile_name.slp' --format 'h5' -o 'analysis_outfile_name.h5' `
+## Run inference
 
-## If Docker is installed:
+From the repository root, use a SLEAP environment compatible with the original Keras `.h5` model. If Git LFS is installed and any downloaded files contain only pointers, run `git lfs pull` first.
 
-Build the docker image:
-`docker build -t mouse_sleap .`
+```bash
+mamba activate sleap
+sleap-track -m single_instance_n284 -o predictions/example.slp trial_vids/mouse_trial2.mp4
+sleap-convert predictions/example.slp --format h5 -o predictions/example.h5
+```
 
-Run the Docker interactive container: 
-`docker run -it --rm --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all mouse_sleap`
+Open `predictions/example.slp` in SLEAP to inspect the predicted poses. Use `predictions/example.h5` for analysis.
 
-1. $ `mamba activate sleap`
-2. $ `sleap-track -m "single_instance_n284" -o "predictions/outfile_name.slp" "trial_vids/infile_name.mp4"`
-3. $ `sleap-convert "predictions/outfile_name.slp" --format 'h5' -o "predictions/analysis_outfile_name.h5"`
+## Original Docker workflow
 
-At this point, you should have created an analysis file in the docker container. To copy this analysis file, open a new terminal window, and use the `docker ps` and `docker cp` commands as outline below to copy the analysis file in your container to your host computer files.
+The [Dockerfile](Dockerfile) documents the GPU environment used for inference. It downloads Mambaforge and installs SLEAP without pinning its version. A fresh build may require updating those dependencies.
 
-First, identify the ID or name of the container you want to save changes from by using the docker ps -a command:
+```bash
+docker build -t mouse_sleap .
+docker run -it --rm --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all \
+  -v "$PWD/predictions:/home/user/predictions" mouse_sleap
+```
 
-`docker ps -a`
-
-Then use copy the file using: 
-
-`docker cp container_id_or_name:/home/user/predictions/analysis_outfile_name.h5 /path/to/repository/predictions/`
-
->To render a video showing the pose estimation:
-In the docker container, run command:
->
-`sleap-render predictions/analysis_outfile_name.h5 --marker_size 2 --crop 100,100`
-
-This will create a video file within the docker container. You can use the `docker cp` command to copy the video to your host computer files.
-
-
-
+Run the inference commands above in the container. The mounted directory keeps the predictions on the host after the container exits.
